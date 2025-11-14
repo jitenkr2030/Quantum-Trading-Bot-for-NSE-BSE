@@ -1,0 +1,233 @@
+# Quantum Trading Bot - Prometheus Alerting Rules
+# Phase 4: Scale - Monitoring and Observability
+
+groups:
+- name: quantum_trading_bot
+  rules:
+  # Application Health
+  - alert: QuantumTradingBotDown
+    expr: up{job="quantum-trading-bot"} == 0
+    for: 1m
+    labels:
+      severity: critical
+      service: quantum-trading-bot
+    annotations:
+      summary: "Quantum Trading Bot is down"
+      description: "Quantum Trading Bot has been down for more than 1 minute"
+
+  # High Error Rate
+  - alert: HighErrorRate
+    expr: rate(http_requests_total{job="quantum-trading-bot",status=~"5.."}[5m]) > 0.1
+    for: 2m
+    labels:
+      severity: warning
+      service: quantum-trading-bot
+    annotations:
+      summary: "High error rate detected"
+      description: "Error rate is {{ $value }} errors per second"
+
+  # High Response Time
+  - alert: HighResponseTime
+    expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="quantum-trading-bot"}[5m])) > 2
+    for: 5m
+    labels:
+      severity: warning
+      service: quantum-trading-bot
+    annotations:
+      summary: "High response time detected"
+      description: "95th percentile response time is {{ $value }} seconds"
+
+  # High CPU Usage
+  - alert: HighCPUUsage
+    expr: rate(container_cpu_usage_seconds_total{pod=~"quantum-trading-bot-.*"}[5m]) > 0.8
+    for: 5m
+    labels:
+      severity: warning
+      service: quantum-trading-bot
+    annotations:
+      summary: "High CPU usage detected"
+      description: "CPU usage is above 80% for quantum-trading-bot pods"
+
+  # High Memory Usage
+  - alert: HighMemoryUsage
+    expr: container_memory_usage_bytes{pod=~"quantum-trading-bot-.*"} / container_spec_memory_limit_bytes > 0.9
+    for: 5m
+    labels:
+      severity: warning
+      service: quantum-trading-bot
+    annotations:
+      summary: "High memory usage detected"
+      description: "Memory usage is above 90% for quantum-trading-bot pods"
+
+  # Database Connection Issues
+  - alert: DatabaseConnectionHigh
+    expr: pg_stat_database_numbackends > 80
+    for: 2m
+    labels:
+      severity: warning
+      service: postgresql
+    annotations:
+      summary: "High number of database connections"
+      description: "Database has {{ $value }} active connections"
+
+  # Database Slow Queries
+  - alert: DatabaseSlowQueries
+    expr: pg_stat_activity_max_tx_duration > 300
+    for: 1m
+    labels:
+      severity: warning
+      service: postgresql
+    annotations:
+      summary: "Slow database queries detected"
+      description: "Queries running for more than 5 minutes"
+
+  # Redis Memory Usage
+  - alert: RedisHighMemoryUsage
+    expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9
+    for: 2m
+    labels:
+      severity: warning
+      service: redis
+    annotations:
+      summary: "High Redis memory usage"
+      description: "Redis memory usage is above 90%"
+
+  # Redis Connection Issues
+  - alert: RedisConnectionFailure
+    expr: redis_up == 0
+    for: 1m
+    labels:
+      severity: critical
+      service: redis
+    annotations:
+      summary: "Redis connection failure"
+      description: "Redis is down or unreachable"
+
+  # Trading Volume Anomalies
+  - alert: TradingVolumeAnomaly
+    expr: abs(rate(trading_volume_total[1h]) - rate(trading_volume_total[1h] offset 24h)) / rate(trading_volume_total[1h] offset 24h) > 0.5
+    for: 10m
+    labels:
+      severity: warning
+      service: quantum-trading
+    annotations:
+      summary: "Trading volume anomaly detected"
+      description: "Current trading volume differs by more than 50% from 24h average"
+
+  # Quantum Algorithm Performance
+  - alert: QuantumAlgorithmHighErrorRate
+    expr: rate(quantum_algorithm_errors_total[5m]) > 0.01
+    for: 5m
+    labels:
+      severity: warning
+      service: quantum-trading
+    annotations:
+      summary: "High quantum algorithm error rate"
+      description: "Quantum algorithm error rate is {{ $value }} per second"
+
+  # Alert System Failures
+  - alert: AlertSystemFailure
+    expr: rate(alert_delivery_failures_total[5m]) > 0.1
+    for: 2m
+    labels:
+      severity: critical
+      service: alert-system
+    annotations:
+      summary: "Alert delivery system failures"
+      description: "Alert delivery failure rate is {{ $value }} failures per second"
+
+  # SEBI Compliance Checks
+  - alert: SEBIComplianceViolation
+    expr: sebi_compliance_violations_total > 0
+    for: 1m
+    labels:
+      severity: critical
+      service: compliance
+    annotations:
+      summary: "SEBI compliance violation detected"
+      description: "SEBI compliance violation detected: {{ $value }} violations"
+
+  # Risk Management Alerts
+  - alert: HighRiskExposure
+    expr: portfolio_risk_exposure > 0.8
+    for: 2m
+    labels:
+      severity: warning
+      service: risk-management
+    annotations:
+      summary: "High portfolio risk exposure"
+      description: "Portfolio risk exposure is above 80% threshold"
+
+  # Trading Strategy Performance
+  - alert: TradingStrategyUnderperforming
+    expr: trading_strategy_return < -0.05
+    for: 10m
+    labels:
+      severity: warning
+      service: trading-strategy
+    annotations:
+      summary: "Trading strategy underperformance"
+      description: "Trading strategy return is {{ $value }} over the last hour"
+
+  # Real-time Data Feed Issues
+  - alert: DataFeedLatencyHigh
+    expr: data_feed_latency_seconds > 5
+    for: 1m
+    labels:
+      severity: warning
+      service: data-feed
+    annotations:
+      summary: "High data feed latency"
+      description: "Data feed latency is above 5 seconds"
+
+  # ML Model Performance Degradation
+  - alert: MLModelPerformanceDrop
+    expr: ml_model_accuracy < 0.7
+    for: 5m
+    labels:
+      severity: warning
+      service: ml-models
+    annotations:
+      summary: "ML model performance degradation"
+      description: "ML model accuracy has dropped below 70%"
+
+  # Infrastructure Alerts
+  - alert: NodeMemoryUsage
+    expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.1
+    for: 5m
+    labels:
+      severity: warning
+      service: infrastructure
+    annotations:
+      summary: "Node memory usage critical"
+      description: "Node memory usage is above 90%"
+
+  - alert: NodeDiskSpace
+    expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.1
+    for: 5m
+    labels:
+      severity: warning
+      service: infrastructure
+    annotations:
+      summary: "Node disk space critical"
+      description: "Node disk space usage is above 90%"
+
+  - alert: PodCrashLooping
+    expr: rate(kube_pod_container_status_restarts_total[15m]) > 0
+    for: 5m
+    labels:
+      severity: warning
+      service: kubernetes
+    annotations:
+      summary: "Pod crash looping"
+      description: "Pod {{ $labels.pod }} is restarting frequently"
+
+  - alert: PodNotReady
+    expr: kube_pod_status_ready == 0
+    for: 5m
+    labels:
+      severity: warning
+      service: kubernetes
+    annotations:
+      summary: "Pod not ready"
+      description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is not ready"

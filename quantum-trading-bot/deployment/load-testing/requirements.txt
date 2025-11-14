@@ -1,0 +1,7 @@
+# Quantum Trading Bot - Load Testing Requirements
+# Phase 4: Scale - Performance Testing
+
+locust==2.15.1
+requests==2.31.0
+websockets==12.0
+python-socketio==5.9.0

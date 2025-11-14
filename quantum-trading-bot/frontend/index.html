@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Trading Bot - NSE/BSE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .card-hover {
+            transition: all 0.3s ease;
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
+        .quantum-glow {
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from {
+                box-shadow: 0 0 10px #667eea, 0 0 20px #667eea, 0 0 30px #667eea;
+            }
+            to {
+                box-shadow: 0 0 20px #764ba2, 0 0 30px #764ba2, 0 0 40px #764ba2;
+            }
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    
+    <!-- Navigation -->
+    <nav class="gradient-bg text-white shadow-lg">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                        <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                    </svg>
+                    <div>
+                        <h1 class="text-2xl font-bold">Quantum Trading Bot</h1>
+                        <p class="text-sm opacity-90">NSE/BSE Markets</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-6">
+                    <div class="flex items-center space-x-2">
+                        <div class="status-indicator bg-green-400"></div>
+                        <span class="text-sm">System Active</span>
+                    </div>
+                    <span class="text-sm font-semibold" id="current-time"></span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto px-6 py-8">
+        
+        <!-- Market Status Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-gray-600 text-sm font-semibold">NIFTY 50</h3>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-green-500">
+                        <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                        <polyline points="17 6 23 6 23 12"></polyline>
+                    </svg>
+                </div>
+                <p class="text-3xl font-bold text-gray-800" id="nifty-value">19,547.50</p>
+                <p class="text-green-500 text-sm mt-2">+127.30 (+0.65%)</p>
+            </div>
+            
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-gray-600 text-sm font-semibold">SENSEX</h3>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-green-500">
+                        <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                        <polyline points="17 6 23 6 23 12"></polyline>
+                    </svg>
+                </div>
+                <p class="text-3xl font-bold text-gray-800" id="sensex-value">65,386.24</p>
+                <p class="text-green-500 text-sm mt-2">+289.14 (+0.44%)</p>
+            </div>
+            
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-gray-600 text-sm font-semibold">Quantum Risk Score</h3>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-purple-500">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <path d="M12 16v-4"></path>
+                        <path d="M12 8h.01"></path>
+                    </svg>
+                </div>
+                <p class="text-3xl font-bold text-gray-800" id="quantum-risk">42.5</p>
+                <p class="text-blue-500 text-sm mt-2">Moderate Risk</p>
+            </div>
+            
+            <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-gray-600 text-sm font-semibold">Active Strategies</h3>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-500">
+                        <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+                    </svg>
+                </div>
+                <p class="text-3xl font-bold text-gray-800">3</p>
+                <p class="text-gray-500 text-sm mt-2">Running</p>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Left Column - Portfolio Optimization -->
+            <div class="lg:col-span-2 space-y-8">
+                
+                <!-- Quantum Portfolio Optimizer -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-gray-800 flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2 text-purple-600">
+                                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                                <polyline points="2 17 12 22 22 17"></polyline>
+                                <polyline points="2 12 12 17 22 12"></polyline>
+                            </svg>
+                            Quantum Portfolio Optimizer
+                        </h2>
+                        <button id="optimize-btn" class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-6 py-2 rounded-lg font-semibold hover:from-purple-700 hover:to-indigo-700 transition-all quantum-glow">
+                            Optimize Portfolio
+                        </button>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4 mb-6">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-2">Select Stocks</label>
+                            <select id="stock-select" multiple class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-purple-600 focus:border-transparent" size="5">
+                                <option value="RELIANCE.NS">Reliance Industries</option>
+                                <option value="TCS.NS" selected>TCS</option>
+                                <option value="HDFCBANK.NS" selected>HDFC Bank</option>
+                                <option value="INFY.NS">Infosys</option>
+                                <option value="ICICIBANK.NS" selected>ICICI Bank</option>
+                                <option value="ITC.NS">ITC</option>
+                                <option value="SBIN.NS">SBI</option>
+                                <option value="BHARTIARTL.NS">Bharti Airtel</option>
+                            </select>
+                        </div>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-700 mb-2">Risk Factor</label>
+                                <input type="range" id="risk-factor" min="0" max="1" step="0.1" value="0.5" class="w-full">
+                                <p class="text-sm text-gray-600 mt-1">Value: <span id="risk-value">0.5</span></p>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-700 mb-2">Number of Stocks</label>
+                                <input type="number" id="budget" min="1" max="10" value="5" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-purple-600">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-700 mb-2">Capital (₹)</label>
+                                <input type="number" id="capital" value="100000" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-purple-600">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="optimization-results" class="hidden">
+                        <div class="bg-gradient-to-r from-purple-50 to-indigo-50 rounded-lg p-6 mb-4">
+                            <h3 class="text-lg font-bold text-gray-800 mb-4">Optimization Results</h3>
+                            <div class="grid grid-cols-3 gap-4 text-center">
+                                <div>
+                                    <p class="text-sm text-gray-600">Expected Return</p>
+                                    <p class="text-2xl font-bold text-green-600" id="result-return">--</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-600">Volatility</p>
+                                    <p class="text-2xl font-bold text-orange-600" id="result-volatility">--</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm text-gray-600">Sharpe Ratio</p>
+                                    <p class="text-2xl font-bold text-blue-600" id="result-sharpe">--</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-gray-50 rounded-lg p-4">
+                            <h4 class="font-semibold text-gray-800 mb-3">Selected Stocks & Allocation</h4>
+                            <div id="allocation-list" class="space-y-2"></div>
+                        </div>
+                    </div>
+                    
+                    <div id="optimization-loading" class="hidden text-center py-8">
+                        <div class="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
+                        <p class="mt-4 text-gray-600">Running Quantum Optimization...</p>
+                    </div>
+                </div>
+                
+                <!-- Backtesting Section -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2 text-blue-600">
+                            <line x1="12" y1="1" x2="12" y2="23"></line>
+                            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                        </svg>
+                        Strategy Backtesting
+                    </h2>
+                    
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-2">Strategy</label>
+                            <select id="backtest-strategy" class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-600">
+                                <option value="momentum">Momentum</option>
+                                <option value="mean_reversion">Mean Reversion</option>
+                                <option value="breakout">Breakout</option>
+                                <option value="quantum_optimized">Quantum Optimized</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-2">Initial Capital</label>
+                            <input type="number" id="backtest-capital" value="100000" class="w-full border border-gray-300 rounded-lg p-2">
+                        </div>
+                    </div>
+                    
+                    <button id="backtest-btn" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors">
+                        Run Backtest
+                    </button>
+                    
+                    <div id="backtest-results" class="hidden mt-6">
+                        <div class="grid grid-cols-4 gap-4 mb-4">
+                            <div class="text-center p-4 bg-green-50 rounded-lg">
+                                <p class="text-sm text-gray-600">Total Return</p>
+                                <p class="text-xl font-bold text-green-600" id="bt-return">--</p>
+                            </div>
+                            <div class="text-center p-4 bg-blue-50 rounded-lg">
+                                <p class="text-sm text-gray-600">Sharpe Ratio</p>
+                                <p class="text-xl font-bold text-blue-600" id="bt-sharpe">--</p>
+                            </div>
+                            <div class="text-center p-4 bg-orange-50 rounded-lg">
+                                <p class="text-sm text-gray-600">Max Drawdown</p>
+                                <p class="text-xl font-bold text-orange-600" id="bt-drawdown">--</p>
+                            </div>
+                            <div class="text-center p-4 bg-purple-50 rounded-lg">
+                                <p class="text-sm text-gray-600">Total Trades</p>
+                                <p class="text-xl font-bold text-purple-600" id="bt-trades">--</p>
+                            </div>
+                        </div>
+                        <canvas id="equity-chart" class="mt-4"></canvas>
+                    </div>
+                    
+                    <div id="backtest-loading" class="hidden text-center py-8">
+                        <div class="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+                        <p class="mt-4 text-gray-600">Running Backtest...</p>
+                    </div>
+                </div>
+                
+            </div>
+            
+            <!-- Right Column - Risk Analysis & Market Data -->
+            <div class="space-y-8">
+                
+                <!-- Quantum Risk Analysis -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2 text-red-600">
+                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                        Quantum Risk Analysis
+                    </h2>
+                    
+                    <button id="risk-analyze-btn" class="w-full bg-red-600 text-white py-2 rounded-lg font-semibold hover:bg-red-700 transition-colors mb-4">
+                        Analyze Risk
+                    </button>
+                    
+                    <div id="risk-results" class="hidden space-y-3">
+                        <div class="flex justify-between items-center p-3 bg-red-50 rounded-lg">
+                            <span class="text-sm font-semibold">Portfolio VaR (95%)</span>
+                            <span class="font-bold text-red-600" id="var-value">--</span>
+                        </div>
+                        <div class="flex justify-between items-center p-3 bg-orange-50 rounded-lg">
+                            <span class="text-sm font-semibold">CVaR</span>
+                            <span class="font-bold text-orange-600" id="cvar-value">--</span>
+                        </div>
+                        <div class="flex justify-between items-center p-3 bg-purple-50 rounded-lg">
+                            <span class="text-sm font-semibold">Quantum Risk Score</span>
+                            <span class="font-bold text-purple-600" id="qrs-value">--</span>
+                        </div>
+                        <div class="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
+                            <span class="text-sm font-semibold">Volatility</span>
+                            <span class="font-bold text-blue-600" id="vol-value">--</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Market News -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2 text-gray-600">
+                            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                        </svg>
+                        Market Updates
+                    </h2>
+                    
+                    <div class="space-y-3">
+                        <div class="p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer">
+                            <p class="text-sm font-semibold text-gray-800">NSE closes higher on IT gains</p>
+                            <p class="text-xs text-gray-600 mt-1">2 hours ago</p>
+                        </div>
+                        <div class="p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer">
+                            <p class="text-sm font-semibold text-gray-800">RBI announces new policy rates</p>
+                            <p class="text-xs text-gray-600 mt-1">4 hours ago</p>
+                        </div>
+                        <div class="p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer">
+                            <p class="text-sm font-semibold text-gray-800">Foreign investors increase holdings</p>
+                            <p class="text-xs text-gray-600 mt-1">5 hours ago</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- System Status -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">System Status</h2>
+                    
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">Quantum Engine</span>
+                            <span class="flex items-center text-green-600">
+                                <div class="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                                Active
+                            </span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">Market Data Feed</span>
+                            <span class="flex items-center text-green-600">
+                                <div class="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                                Connected
+                            </span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">Risk Monitor</span>
+                            <span class="flex items-center text-green-600">
+                                <div class="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                                Running
+                            </span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">API Status</span>
+                            <span class="flex items-center text-green-600">
+                                <div class="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                                Healthy
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                
+            </div>
+            
+        </div>
+        
+    </div>
+
+    <script>
+        // API Base URL
+        const API_URL = 'http://localhost:8000';
+        
+        // Update time
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('current-time').textContent = now.toLocaleTimeString('en-IN');
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+        
+        // Risk factor slider
+        document.getElementById('risk-factor').addEventListener('input', (e) => {
+            document.getElementById('risk-value').textContent = e.target.value;
+        });
+        
+        // Portfolio Optimization
+        document.getElementById('optimize-btn').addEventListener('click', async () => {
+            const symbols = Array.from(document.getElementById('stock-select').selectedOptions).map(opt => opt.value);
+            const riskFactor = parseFloat(document.getElementById('risk-factor').value);
+            const budget = parseInt(document.getElementById('budget').value);
+            const capital = parseFloat(document.getElementById('capital').value);
+            
+            if (symbols.length === 0) {
+                alert('Please select at least one stock');
+                return;
+            }
+            
+            document.getElementById('optimization-loading').classList.remove('hidden');
+            document.getElementById('optimization-results').classList.add('hidden');
+            
+            try {
+                const response = await fetch(`${API_URL}/api/quantum/portfolio-optimization`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ symbols, risk_factor: riskFactor, budget, capital })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('result-return').textContent = result.metrics.expected_return.toFixed(2) + '%';
+                    document.getElementById('result-volatility').textContent = result.metrics.volatility.toFixed(2) + '%';
+                    document.getElementById('result-sharpe').textContent = result.metrics.sharpe_ratio.toFixed(2);
+                    
+                    const allocationList = document.getElementById('allocation-list');
+                    allocationList.innerHTML = '';
+                    
+                    for (const [symbol, data] of Object.entries(result.allocations)) {
+                        const div = document.createElement('div');
+                        div.className = 'flex justify-between items-center p-3 bg-white rounded border border-gray-200';
+                        div.innerHTML = `
+                            <span class="font-semibold text-gray-800">${symbol}</span>
+                            <div class="text-right">
+                                <p class="text-sm font-bold text-purple-600">${data.percentage.toFixed(1)}%</p>
+                                <p class="text-xs text-gray-600">₹${data.allocation.toLocaleString('en-IN')}</p>
+                            </div>
+                        `;
+                        allocationList.appendChild(div);
+                    }
+                    
+                    document.getElementById('optimization-results').classList.remove('hidden');
+                }
+            } catch (error) {
+                alert('Error running optimization: ' + error.message);
+            } finally {
+                document.getElementById('optimization-loading').classList.add('hidden');
+            }
+        });
+        
+        // Backtesting
+        let equityChart = null;
+        document.getElementById('backtest-btn').addEventListener('click', async () => {
+            const strategy = document.getElementById('backtest-strategy').value;
+            const symbols = Array.from(document.getElementById('stock-select').selectedOptions).map(opt => opt.value);
+            const initialCapital = parseFloat(document.getElementById('backtest-capital').value);
+            
+            if (symbols.length === 0) {
+                alert('Please select at least one stock');
+                return;
+            }
+            
+            document.getElementById('backtest-loading').classList.remove('hidden');
+            document.getElementById('backtest-results').classList.add('hidden');
+            
+            try {
+                const endDate = new Date().toISOString().split('T')[0];
+                const startDate = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                
+                const response = await fetch(`${API_URL}/api/strategies/backtest`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ strategy, symbols, start_date: startDate, end_date: endDate, initial_capital: initialCapital })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('bt-return').textContent = result.total_return.toFixed(2) + '%';
+                    document.getElementById('bt-sharpe').textContent = result.metrics?.sharpe_ratio?.toFixed(2) || 'N/A';
+                    document.getElementById('bt-drawdown').textContent = result.metrics?.max_drawdown?.toFixed(2) + '%' || 'N/A';
+                    document.getElementById('bt-trades').textContent = result.total_trades;
+                    
+                    // Draw equity curve
+                    if (result.equity_curve && result.equity_curve.length > 0) {
+                        const ctx = document.getElementById('equity-chart').getContext('2d');
+                        
+                        if (equityChart) {
+                            equityChart.destroy();
+                        }
+                        
+                        equityChart = new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: result.equity_curve.map((_, i) => i),
+                                datasets: [{
+                                    label: 'Portfolio Value',
+                                    data: result.equity_curve,
+                                    borderColor: 'rgb(99, 102, 241)',
+                                    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                                    tension: 0.4
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    }
+                                },
+                                scales: {
+                                    y: {
+                                        beginAtZero: false
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    
+                    document.getElementById('backtest-results').classList.remove('hidden');
+                }
+            } catch (error) {
+                alert('Error running backtest: ' + error.message);
+            } finally {
+                document.getElementById('backtest-loading').classList.add('hidden');
+            }
+        });
+        
+        // Risk Analysis
+        document.getElementById('risk-analyze-btn').addEventListener('click', async () => {
+            const symbols = Array.from(document.getElementById('stock-select').selectedOptions).map(opt => opt.value);
+            
+            if (symbols.length === 0) {
+                alert('Please select at least one stock');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/api/quantum/risk-analysis`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(symbols)
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('var-value').textContent = result.portfolio.var.toFixed(2) + '%';
+                    document.getElementById('cvar-value').textContent = result.portfolio.cvar.toFixed(2) + '%';
+                    document.getElementById('qrs-value').textContent = result.portfolio.quantum_risk_score.toFixed(1);
+                    document.getElementById('vol-value').textContent = result.portfolio.volatility.toFixed(2) + '%';
+                    
+                    document.getElementById('risk-results').classList.remove('hidden');
+                }
+            } catch (error) {
+                alert('Error analyzing risk: ' + error.message);
+            }
+        });
+        
+        // Initialize Lucide icons
+        lucide.createIcons();
+    </script>
+</body>
+</html>

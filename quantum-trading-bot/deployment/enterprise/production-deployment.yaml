@@ -1,0 +1,669 @@
+# Enterprise Production Deployment Configuration
+# High-availability, multi-region Kubernetes deployment
+# Author: MiniMax Agent
+
+---
+# Namespace for production environment
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: quantum-trading-prod
+  labels:
+    environment: production
+    managed-by: minimax-agent
+
+---
+# Production Secrets
+apiVersion: v1
+kind: Secret
+metadata:
+  name: quantum-trading-secrets
+  namespace: quantum-trading-prod
+type: Opaque
+data:
+  # Database credentials (base64 encoded)
+  database-password: <BASE64_ENCODED_DB_PASSWORD>
+  redis-password: <BASE64_ENCODED_REDIS_PASSWORD>
+  jwt-secret: <BASE64_ENCODED_JWT_SECRET>
+  
+  # Broker API keys
+  zerodha-api-key: <BASE64_ENCODED_API_KEY>
+  zerodha-api-secret: <BASE64_ENCODED_API_SECRET>
+  upstox-api-key: <BASE64_ENCODED_API_KEY>
+  upstox-api-secret: <BASE64_ENCODED_API_SECRET>
+  
+  # External service keys
+  news-api-key: <BASE64_ENCODED_API_KEY>
+  smtp-password: <BASE64_ENCODED_PASSWORD>
+  
+  # SSL certificates
+  tls-cert: <BASE64_ENCODED_TLS_CERT>
+  tls-key: <BASE64_ENCODED_TLS_KEY>
+
+---
+# ConfigMap for application configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: quantum-trading-config
+  namespace: quantum-trading-prod
+data:
+  # Application settings
+  APP_ENV: "production"
+  DEBUG: "false"
+  LOG_LEVEL: "info"
+  
+  # Database configuration
+  DB_HOST: "quantum-trading-postgres.quantum-trading-prod.svc.cluster.local"
+  DB_PORT: "5432"
+  DB_NAME: "quantum_trading_prod"
+  DB_SSL_MODE: "require"
+  
+  # Redis configuration
+  REDIS_HOST: "quantum-trading-redis.quantum-trading-prod.svc.cluster.local"
+  REDIS_PORT: "6379"
+  REDIS_SSL: "true"
+  
+  # Rate limiting
+  RATE_LIMIT_REQUESTS: "1000"
+  RATE_LIMIT_WINDOW: "3600"
+  
+  # Monitoring
+  PROMETHEUS_ENABLED: "true"
+  JAEGER_ENABLED: "true"
+  
+  # Multi-tenancy
+  MULTI_TENANCY_ENABLED: "true"
+  TENANT_ISOLATION: "schema"
+
+---
+# PostgreSQL Production Deployment
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: quantum-trading-postgres
+  namespace: quantum-trading-prod
+spec:
+  serviceName: quantum-trading-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: quantum-trading-postgres
+  template:
+    metadata:
+      labels:
+        app: quantum-trading-postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        ports:
+        - containerPort: 5432
+          name: postgres
+        env:
+        - name: POSTGRES_DB
+          value: "quantum_trading_prod"
+        - name: POSTGRES_USER
+          value: "quantum_trading"
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: database-password
+        - name: PGDATA
+          value: "/var/lib/postgresql/data/pgdata"
+        resources:
+          requests:
+            memory: "4Gi"
+            cpu: "2000m"
+          limits:
+            memory: "8Gi"
+            cpu: "4000m"
+        volumeMounts:
+        - name: postgres-storage
+          mountPath: /var/lib/postgresql/data
+        - name: postgres-config
+          mountPath: /etc/postgresql/postgresql.conf
+          subPath: postgresql.conf
+        livenessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - quantum_trading
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - quantum_trading
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        securityContext:
+          runAsUser: 999
+          runAsGroup: 999
+          fsGroup: 999
+      volumes:
+      - name: postgres-config
+        configMap:
+          name: postgres-config
+  volumeClaimTemplates:
+  - metadata:
+      name: postgres-storage
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 500Gi
+      storageClassName: "ssd-storage-class"
+
+---
+# PostgreSQL Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: quantum-trading-postgres
+  namespace: quantum-trading-prod
+spec:
+  type: ClusterIP
+  selector:
+    app: quantum-trading-postgres
+  ports:
+  - port: 5432
+    targetPort: 5432
+    name: postgres
+
+---
+# Redis Production Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quantum-trading-redis
+  namespace: quantum-trading-prod
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: quantum-trading-redis
+  template:
+    metadata:
+      labels:
+        app: quantum-trading-redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+          name: redis
+        command:
+        - redis-server
+        - /etc/redis/redis.conf
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: redis-password
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "500m"
+          limits:
+            memory: "4Gi"
+            cpu: "1000m"
+        volumeMounts:
+        - name: redis-config
+          mountPath: /etc/redis
+        livenessProbe:
+          exec:
+            command:
+            - redis-cli
+            - --raw
+            - incr
+            - ping
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - redis-cli
+            - ping
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        securityContext:
+          runAsUser: 999
+      volumes:
+      - name: redis-config
+        configMap:
+          name: redis-config
+
+---
+# Redis Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: quantum-trading-redis
+  namespace: quantum-trading-prod
+spec:
+  type: ClusterIP
+  selector:
+    app: quantum-trading-redis
+  ports:
+  - port: 6379
+    targetPort: 6379
+    name: redis
+
+---
+# Quantum Trading API Production Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quantum-trading-api
+  namespace: quantum-trading-prod
+spec:
+  replicas: 5
+  selector:
+    matchLabels:
+      app: quantum-trading-api
+  template:
+    metadata:
+      labels:
+        app: quantum-trading-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - quantum-trading-api
+            topologyKey: kubernetes.io/hostname
+      containers:
+      - name: quantum-trading-api
+        image: quantum-trading-bot:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8000
+          name: api
+          protocol: TCP
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: database-url
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: redis-url
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: jwt-secret
+        - name: ZERODHA_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: zerodha-api-key
+        - name: ZERODHA_API_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: zerodha-api-secret
+        - name: UPSTOX_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: upstox-api-key
+        - name: UPSTOX_API_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: upstox-api-secret
+        - name: NEWS_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: news-api-key
+        - name: SMTP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: quantum-trading-secrets
+              key: smtp-password
+        envFrom:
+        - configMapRef:
+            name: quantum-trading-config
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+        volumeMounts:
+        - name: logs
+          mountPath: /app/logs
+        - name: temp
+          mountPath: /tmp
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /startup
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: logs
+        emptyDir: {}
+      - name: temp
+        emptyDir: {}
+
+---
+# Quantum Trading API Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: quantum-trading-api
+  namespace: quantum-trading-prod
+  labels:
+    app: quantum-trading-api
+spec:
+  type: ClusterIP
+  selector:
+    app: quantum-trading-api
+  ports:
+  - port: 8000
+    targetPort: 8000
+    name: api
+  - port: 9090
+    targetPort: 9090
+    name: metrics
+
+---
+# Horizontal Pod Autoscaler for API
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: quantum-trading-api-hpa
+  namespace: quantum-trading-prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: quantum-trading-api
+  minReplicas: 5
+  maxReplicas: 20
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  - type: Pods
+    pods:
+      metric:
+        name: requests_per_second
+      target:
+        type: AverageValue
+        averageValue: "100"
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 10
+        periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 60
+
+---
+# Ingress with SSL and Load Balancing
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: quantum-trading-ingress
+  namespace: quantum-trading-prod
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/rate-limit: "1000"
+    nginx.ingress.kubernetes.io/rate-limit-window: "1m"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization"
+spec:
+  tls:
+  - hosts:
+    - api.quantumtrading.com
+    - app.quantumtrading.com
+    secretName: quantum-trading-tls
+  rules:
+  - host: api.quantumtrading.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: quantum-trading-api
+            port:
+              number: 8000
+  - host: app.quantumtrading.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: quantum-trading-api
+            port:
+              number: 8000
+
+---
+# Network Policy for security
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: quantum-trading-network-policy
+  namespace: quantum-trading-prod
+spec:
+  podSelector:
+    matchLabels:
+      app: quantum-trading-api
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: ingress-nginx
+    ports:
+    - protocol: TCP
+      port: 8000
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: monitoring
+    ports:
+    - protocol: TCP
+      port: 9090
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: quantum-trading-prod
+    ports:
+    - protocol: TCP
+      port: 5432
+    - protocol: TCP
+      port: 6379
+  - to: []
+    ports:
+    - protocol: TCP
+      port: 443
+    - protocol: TCP
+      port: 80
+
+---
+# Pod Disruption Budget
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: quantum-trading-api-pdb
+  namespace: quantum-trading-prod
+spec:
+  minAvailable: 3
+  selector:
+    matchLabels:
+      app: quantum-trading-api
+
+---
+# Service Monitor for Prometheus
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: quantum-trading-api-monitor
+  namespace: quantum-trading-prod
+  labels:
+    app: quantum-trading-api
+spec:
+  selector:
+    matchLabels:
+      app: quantum-trading-api
+  endpoints:
+  - port: metrics
+    interval: 30s
+    path: /metrics
+    scrapeTimeout: 10s
+
+---
+# Backup CronJob
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: quantum-trading-backup
+  namespace: quantum-trading-prod
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: backup
+            image: postgres:15-alpine
+            command:
+            - /bin/sh
+            - -c
+            - |
+              pg_dump -h $DB_HOST -U $DB_USER -d $DB_NAME --clean --if-exists | \
+              gzip | \
+              aws s3 cp - s3://quantum-trading-backups/backup-$(date +%Y%m%d-%H%M%S).sql.gz
+            env:
+            - name: DB_HOST
+              value: "quantum-trading-postgres.quantum-trading-prod.svc.cluster.local"
+            - name: DB_USER
+              value: "quantum_trading"
+            - name: DB_NAME
+              value: "quantum_trading_prod"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: quantum-trading-secrets
+                  key: database-password
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws-credentials
+                  key: access-key-id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws-credentials
+                  key: secret-access-key
+          restartPolicy: OnFailure
+
+---
+# Pod Security Policy
+apiVersion: policy/v1
+kind: PodSecurityPolicy
+metadata:
+  name: quantum-trading-psp
+spec:
+  privileged: false
+  allowPrivilegeEscalation: false
+  requiredDropCapabilities:
+    - ALL
+  volumes:
+    - 'configMap'
+    - 'emptyDir'
+    - 'projected'
+    - 'secret'
+    - 'downwardAPI'
+    - 'persistentVolumeClaim'
+  hostNetwork: false
+  hostIPC: false
+  hostPID: false
+  runAsUser:
+    rule: 'MustRunAsNonRoot'
+  seLinux:
+    rule: 'RunAsAny'
+  fsGroup:
+    rule: 'RunAsAny'
+  readOnlyRootFilesystem: true
